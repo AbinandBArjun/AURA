@@ -1,0 +1,21 @@
+# The runtime needs Python source, Alembic, and the Linux lock only.
+**
+!Dockerfile
+!.dockerignore
+!requirements.linux-cpu.lock
+!app/
+app/**
+!app/**/*.py
+!alembic.ini
+!migrations/
+migrations/**
+!migrations/**/*.py
+!migrations/README
+!migrations/script.py.mako
+
+# Exclude these trees even if they contain Python files.
+app/storage/uploads/
+**/__pycache__/
+**/.venv/
+**/.pytest_cache/
+**/.cache/
