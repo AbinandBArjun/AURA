@@ -1,0 +1,61 @@
+name: aura-app-m18
+
+services:
+  frontend:
+    build: ./frontend
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:${AURA_APP_FRONTEND_PORT:-8080}:8080"
+    networks:
+      - web
+
+  api:
+    build: ./backend
+    platform: linux/amd64
+    environment:
+      # libpq gets credentials separately, so they need no URL escaping.
+      DATABASE_URL: postgresql+psycopg://postgres:5432
+      PGDATABASE: ${AURA_APP_POSTGRES_DB:-aura}
+      PGUSER: ${AURA_APP_POSTGRES_USER:-aura}
+      PGPASSWORD: ${AURA_APP_POSTGRES_PASSWORD:?Set AURA_APP_POSTGRES_PASSWORD in your Compose environment file}
+      QDRANT_URL: http://qdrant:6333
+      ENVIRONMENT: ${AURA_APP_ENVIRONMENT:-development}
+      DEVELOPMENT_USER_EMAIL: ${AURA_APP_DEVELOPMENT_USER_EMAIL:-developer@aura.local}
+      DEVELOPMENT_USER_NAME: ${AURA_APP_DEVELOPMENT_USER_NAME:-AURA Developer}
+      DEVELOPMENT_WORKSPACE_NAME: ${AURA_APP_DEVELOPMENT_WORKSPACE_NAME:-AURA Development Workspace}
+    volumes:
+      - uploads:/app/app/storage/uploads
+    networks:
+      - web
+      - data
+
+  postgres:
+    image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: ${AURA_APP_POSTGRES_DB:-aura}
+      POSTGRES_USER: ${AURA_APP_POSTGRES_USER:-aura}
+      POSTGRES_PASSWORD: ${AURA_APP_POSTGRES_PASSWORD:?Set AURA_APP_POSTGRES_PASSWORD in your Compose environment file}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
+    platform: linux/amd64
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - data
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  uploads:

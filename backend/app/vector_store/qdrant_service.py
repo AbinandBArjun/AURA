@@ -2,6 +2,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from qdrant_client import QdrantClient, models
 
+from app.core.config import settings
 from app.embeddings.embedding_service import EmbeddingService
 
 
@@ -11,10 +12,15 @@ class QdrantService:
 
     def __init__(
         self,
-        url: str = "http://localhost:6333",
+        url: str | None = None,
         embedding_service: EmbeddingService | None = None,
+        *,
+        client: QdrantClient | None = None,
     ):
-        self.client = QdrantClient(url=url)
+        self.client = (
+            client if client is not None
+            else QdrantClient(url=settings.qdrant_url if url is None else url)
+        )
         self.embedding_service = (
             embedding_service or EmbeddingService()
         )
