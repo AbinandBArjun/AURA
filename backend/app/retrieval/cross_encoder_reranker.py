@@ -3,11 +3,14 @@ from typing import Any
 
 from sentence_transformers import CrossEncoder
 
+from app.core.config import settings
+from app.core.model_assets import RERANKER_ID, verified_model
+
 
 class CrossEncoderReranker:
     """Rerank retrieved passages using query-passage relevance scores."""
 
-    DEFAULT_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    DEFAULT_MODEL = RERANKER_ID
 
     def __init__(
         self,
@@ -25,10 +28,19 @@ class CrossEncoderReranker:
     def _get_model(self):
         # Lazy loading avoids downloading the model during application startup.
         if self.model is None:
+            name = self.model_name
+            options = {}
+            if settings.model_assets_dir is not None:
+                name = str(verified_model(settings.model_assets_dir, "reranker", name))
+                options = {
+                    "local_files_only": True, "trust_remote_code": False,
+                    "token": False, "model_kwargs": {"use_safetensors": True},
+                }
             self.model = CrossEncoder(
-                self.model_name,
+                name,
                 max_length=512,
                 device="cpu",
+                **options,
             )
 
         return self.model

@@ -1,5 +1,9 @@
-import tiktoken
 from dataclasses import dataclass
+
+import tiktoken
+
+from app.chunking.local_tokenizer import load_local_tokenizer
+from app.core.config import settings
 
 
 @dataclass
@@ -31,7 +35,10 @@ class TextChunker:
 
         self.chunk_size = chunk_size
         self.chunk_overlap = chunk_overlap
-        self.encoding = tiktoken.get_encoding(encoding_name)
+        self.encoding = (
+            tiktoken.get_encoding(encoding_name) if settings.model_assets_dir is None
+            else load_local_tokenizer(settings.model_assets_dir, encoding_name)
+        )
 
     def chunk_pages(self, pages: list[dict]) -> list[TextChunk]:
         """

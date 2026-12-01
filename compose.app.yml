@@ -19,12 +19,19 @@ services:
       PGUSER: ${AURA_APP_POSTGRES_USER:-aura}
       PGPASSWORD: ${AURA_APP_POSTGRES_PASSWORD:?Set AURA_APP_POSTGRES_PASSWORD in your Compose environment file}
       QDRANT_URL: http://qdrant:6333
+      OLLAMA_BASE_URL: ${AURA_APP_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${AURA_APP_OLLAMA_MODEL:-qwen2.5:3b}
+      MODEL_ASSETS_DIR: /home/aura/model-assets
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      TIKTOKEN_CACHE_DIR: /home/aura/model-assets/verified-v1/tokenizer
       ENVIRONMENT: ${AURA_APP_ENVIRONMENT:-development}
       DEVELOPMENT_USER_EMAIL: ${AURA_APP_DEVELOPMENT_USER_EMAIL:-developer@aura.local}
       DEVELOPMENT_USER_NAME: ${AURA_APP_DEVELOPMENT_USER_NAME:-AURA Developer}
       DEVELOPMENT_WORKSPACE_NAME: ${AURA_APP_DEVELOPMENT_WORKSPACE_NAME:-AURA Development Workspace}
     volumes:
       - uploads:/app/app/storage/uploads
+      - model_assets:/home/aura/model-assets:ro
     networks:
       - web
       - data
@@ -50,12 +57,25 @@ services:
     networks:
       - data
 
+  model-prep:
+    profiles: [model-prep]
+    build: ./backend
+    platform: linux/amd64
+    entrypoint: ["python", "-m", "app.core.prepare_model_assets", "--root", "/home/aura/model-assets"]
+    command: ["--verify"]
+    volumes:
+      - model_assets:/home/aura/model-assets
+    networks:
+      - model-prep
+
 networks:
   web:
   data:
     internal: true
+  model-prep:
 
 volumes:
   postgres_data:
   qdrant_data:
   uploads:
+  model_assets:

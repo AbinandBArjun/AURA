@@ -17,9 +17,7 @@ def embedding_service():
         pytest.fail("Set AURA_TEST_EMBEDDING_MODEL to a prepared model directory.", pytrace=False)
 
     model_path = validate_model(Path(local_model))
-    with pytest.MonkeyPatch.context() as monkeypatch:
-        monkeypatch.setattr(EmbeddingService, "MODEL_NAME", str(model_path))
-        return EmbeddingService()
+    return EmbeddingService(model_name=str(model_path))
 
 
 def test_single_text_embedding(embedding_service):

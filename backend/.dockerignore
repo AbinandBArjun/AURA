@@ -6,6 +6,14 @@
 !app/
 app/**
 !app/**/*.py
+!tests/
+tests/**
+!tests/embedding_model_manifest.json
+!evaluation/
+evaluation/**
+!evaluation/portable_benchmark/
+evaluation/portable_benchmark/**
+!evaluation/portable_benchmark/reranker_manifest.json
 !alembic.ini
 !migrations/
 migrations/**

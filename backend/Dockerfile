@@ -13,13 +13,14 @@ RUN test "$TARGETPLATFORM" = linux/amd64 \
     && python -m pip check
 
 COPY app/ ./app/
+COPY tests/embedding_model_manifest.json evaluation/portable_benchmark/reranker_manifest.json ./model-manifests/
 COPY alembic.ini ./
 COPY migrations/ ./migrations/
 RUN groupadd --gid 10001 aura \
     && useradd --uid 10001 --gid 10001 --home-dir /home/aura --no-create-home aura \
     && install -d -o aura -g aura -m 0750 \
         /home/aura /home/aura/.cache/huggingface /home/aura/.cache/tiktoken \
-        /app/app/storage/uploads /tmp/aura
+        /app/app/storage/uploads /home/aura/model-assets /tmp/aura
 
 ENV HOME=/home/aura \
     HF_HOME=/home/aura/.cache/huggingface \
