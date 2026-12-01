@@ -163,9 +163,17 @@ The model cache key includes the runner OS, architecture, preparation script, an
 - The upload route checks file size and PDF signature, uses generated storage keys, and checks for duplicate content within the workspace. CORS permits the local frontend origin. Workspace filters apply to the relevant data queries and retrieval paths.
 - RAG checks citation integrity and filters unsupported claims. The checks reduce unsupported output within the implemented workflow. The verifier can still make errors.
 - The application is designed for local development. The development workspace is bootstrapped without authentication, and the research API takes a workspace ID. Authenticated user management, production tenant authorization, and a security audit remain future work. Keep application and service ports limited to a trusted development machine or network.
-- The backend Dockerfile provides a basic API image. Compose starts PostgreSQL and Qdrant. The setup below runs the backend, frontend, and Ollama separately. The repository has no automated cloud deployment.
+- The full-stack Compose deployment publishes only the frontend on host loopback. PostgreSQL and Qdrant stay on an internal network. The repository has no automated cloud deployment.
+
+## Docker deployment
+
+Use the [Docker deployment guide](docs/docker.md) to build the full stack with Docker Desktop and PowerShell, explicitly prepare the verified local retrieval models, and start the application. Open `http://127.0.0.1:8080` by default. Host Ollama is optional for document processing and search and supplies generation for grounded answers, conversations, and research.
+
+The guide covers startup and readiness checks, persistent volumes, shutdown, recovery, and troubleshooting. The [container integration evidence](docs/checkpoint-18.7.md) records the verified workflows and resource observations.
 
 ## Local setup
+
+Use this workflow to run the backend and frontend on the host with only PostgreSQL and Qdrant in containers.
 
 Install Git, Python 3.12, Node.js 24 with npm, and Docker with Compose. Install Ollama for answers, multi-turn RAG, and research reports. Ingestion and search use the embedding model and can run without Ollama. The first dependency and model downloads need network access unless the assets are already cached. Use a text-based PDF for the first run.
 
@@ -193,7 +201,7 @@ OLLAMA_MODEL=qwen2.5:3b
 | `ENVIRONMENT` | Set to `development` for the local workspace bootstrap. |
 | `DEVELOPMENT_USER_EMAIL`, `DEVELOPMENT_USER_NAME`, `DEVELOPMENT_WORKSPACE_NAME` | Optional overrides for the locally bootstrapped user and workspace. |
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Local Ollama endpoint and model name. Pull the model you select. |
-| `QDRANT_URL`, `EMBEDDING_MODEL` | Declared in settings. The indexing and retrieval code uses localhost Qdrant and the MiniLM model constant directly. |
+| `QDRANT_URL`, `EMBEDDING_MODEL` | Host defaults are localhost Qdrant and MiniLM. The full-stack deployment configures the container endpoint and verifies the approved model assets. |
 | `VITE_API_BASE_URL` | Optional frontend override in the shell or `frontend/.env.local`. Defaults to `http://localhost:8000/api/v1`. Browser-visible values must contain no secrets. |
 
 The optional provider-key fields in `.env.example` can stay empty for this local Ollama workflow.
@@ -309,6 +317,7 @@ backend/
   tests/                 Unit, API, replay, and integration tests
 frontend/src/            React pages, layout, and API client
 docker-compose.yml       Local PostgreSQL and Qdrant
+compose.app.yml          Full local-first application stack
 .env.example             Local configuration template
 ```
 
@@ -319,4 +328,5 @@ For further detail, see the [evaluation guide](backend/evaluation/README.md), [A
 | Status | Scope |
 | --- | --- |
 | Implemented and verified | Milestones 1–17, covering the application, Core CI, reviewed portable retrieval evaluation, and the hosted quality pilot. |
-| Future work | Application Dockerization and the separate comprehensive application security audit. |
+| Milestone 18 | Local-first Docker deployment, integration verification, and deployment runbook. |
+| Future work | Local-first deployment readiness and a separate comprehensive application security audit. |
