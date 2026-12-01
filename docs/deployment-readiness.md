@@ -46,6 +46,8 @@ These sizes and the prior inference measurements do not establish minimum hardwa
 
 ## 19.3 backup and restoration rehearsal plan
 
+The [backup and restore runbook](backup-restore.md) incorporates the execution checks and restore ordering from the [Checkpoint 19.3 rehearsal](checkpoint-19.3.md). Follow that runbook when performing these operations.
+
 | Store | Preservation and verification |
 | --- | --- |
 | PostgreSQL 16.16 | Single application database `aura` by default, role selected in Compose. The app schema includes `alembic_version`, workspace and user records, documents, `document_pages`, `document_chunks`, `conversations`, `conversation_messages`, and `research_runs` including status and persisted result summaries. Recreate the rehearsal role from target settings. Capture schema, data and sequences with a logical dump. |
