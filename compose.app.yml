@@ -1,5 +1,16 @@
 name: aura-app-m18
 
+x-core-environment: &core-environment
+  # libpq gets credentials separately, so they need no URL escaping.
+  DATABASE_URL: postgresql+psycopg://postgres:5432
+  PGDATABASE: ${AURA_APP_POSTGRES_DB:-aura}
+  PGUSER: ${AURA_APP_POSTGRES_USER:-aura}
+  PGPASSWORD: ${AURA_APP_POSTGRES_PASSWORD:?Set AURA_APP_POSTGRES_PASSWORD in your Compose environment file}
+  QDRANT_URL: http://qdrant:6333
+  MODEL_ASSETS_DIR: /home/aura/model-assets
+  HF_HUB_OFFLINE: "1"
+  TRANSFORMERS_OFFLINE: "1"
+
 services:
   frontend:
     build: ./frontend
@@ -8,22 +19,18 @@ services:
       - "127.0.0.1:${AURA_APP_FRONTEND_PORT:-8080}:8080"
     networks:
       - web
+    depends_on:
+      api:
+        condition: service_healthy
 
   api:
     build: ./backend
     platform: linux/amd64
     environment:
-      # libpq gets credentials separately, so they need no URL escaping.
-      DATABASE_URL: postgresql+psycopg://postgres:5432
-      PGDATABASE: ${AURA_APP_POSTGRES_DB:-aura}
-      PGUSER: ${AURA_APP_POSTGRES_USER:-aura}
-      PGPASSWORD: ${AURA_APP_POSTGRES_PASSWORD:?Set AURA_APP_POSTGRES_PASSWORD in your Compose environment file}
-      QDRANT_URL: http://qdrant:6333
+      <<: *core-environment
+      MANAGED_STARTUP: "1"
       OLLAMA_BASE_URL: ${AURA_APP_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${AURA_APP_OLLAMA_MODEL:-qwen2.5:3b}
-      MODEL_ASSETS_DIR: /home/aura/model-assets
-      HF_HUB_OFFLINE: "1"
-      TRANSFORMERS_OFFLINE: "1"
       TIKTOKEN_CACHE_DIR: /home/aura/model-assets/verified-v1/tokenizer
       ENVIRONMENT: ${AURA_APP_ENVIRONMENT:-development}
       DEVELOPMENT_USER_EMAIL: ${AURA_APP_DEVELOPMENT_USER_EMAIL:-developer@aura.local}
@@ -35,6 +42,30 @@ services:
     networks:
       - web
       - data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=5).close()"]
+      interval: 10s
+      timeout: 6s
+      retries: 3
+      start_period: 30s
+
+  init:
+    build: ./backend
+    platform: linux/amd64
+    command: ["python", "-m", "app.core.startup"]
+    environment: *core-environment
+    volumes:
+      - model_assets:/home/aura/model-assets:ro
+    networks:
+      - data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
 
   postgres:
     image: postgres:16.16-bookworm@sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37
@@ -48,6 +79,11 @@ services:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" -t 2"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
 
   qdrant:
     image: qdrant/qdrant:v1.20.0@sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2
@@ -56,6 +92,19 @@ services:
       - qdrant_data:/qdrant/storage
     networks:
       - data
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/6333
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          read -r protocol status rest <&3
+          [[ "$$status" == 200 ]]
+      interval: 3s
+      timeout: 3s
+      retries: 15
 
   model-prep:
     profiles: [model-prep]

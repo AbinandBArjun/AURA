@@ -24,6 +24,7 @@ class Settings(BaseSettings):
 
     embedding_model: str = EMBEDDING_ID
     model_assets_dir: Path | None = None
+    managed_startup: bool = False
 
     development_user_email: str = "developer@aura.local"
     development_user_name: str = "AURA Developer"

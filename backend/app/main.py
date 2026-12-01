@@ -8,11 +8,13 @@ from app.api.routes import rag
 from app.api.routes import research
 from app.api.routes import conversations
 from app.api.routes.workspaces import router as workspaces_router
+from app.core.readiness import lifespan
 
 app = FastAPI(
     title="AURA API",
     description="Autonomous Research & Intelligence Platform",
     version="0.1.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

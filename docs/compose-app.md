@@ -14,6 +14,7 @@ and any other project name already in use.
 | --- | --- | --- |
 | `frontend` | `web` | `127.0.0.1:8080` by default, mapped to NGINX `8080` |
 | `api` | `web` and `data` | `api:8000`, `uploads` at `/app/app/storage/uploads` |
+| `init` | `data` | One-shot initialization using the backend image recipe and a read-only model volume |
 | `postgres` | `data` | `postgres:5432`, `postgres_data` at `/var/lib/postgresql/data` with `PGDATA=/var/lib/postgresql/data/pgdata` |
 | `qdrant` | `data` | `http://qdrant:6333`, `qdrant_data` at `/qdrant/storage` |
 
@@ -92,7 +93,7 @@ try {
 }
 ```
 
-Expect `frontend`, `api`, `postgres` and `qdrant`. Compose config
+Expect `frontend`, `api`, `init`, `postgres` and `qdrant`. Compose config
 does not start containers. For host capacity and inventory, use
 `docker --context desktop-linux info`,
 `docker --context desktop-linux container ls --all`,
@@ -248,14 +249,189 @@ if ($CleanupErrors) { throw ($CleanupErrors -join ', ') }
 'Upload ownership and persistence verified. Container, network, and volume inventories matched.'
 ```
 
-## Remaining integration work
+## Start the application
 
-Configuration checks establish the intended topology and parameter
-mapping. Live database authentication and runtime network enforcement
-still require an integration run. The upload probe verifies only storage,
-leaving live Qdrant with the corrected client and fresh retrieval benchmark
-reproduction unverified. Checkpoint 18.5 handles model and tokenizer assets
-and Ollama wiring. Checkpoint 18.6 handles migrations, collection
-compatibility, dependency readiness, and startup ordering. The HTTP
-liveness endpoints do not exercise those dependencies. Complete startup,
-end-to-end workloads, and peak inference resource usage remain untested.
+Prepare and verify the model volume for the chosen project first. Use an
+existing verified bundle and the explicit [model preparation procedure](model-assets.md#explicit-preparation).
+Keep using the same Compose project and environment file. Leave the
+`model-prep` profile disabled for normal startup. Then run from
+the repository root:
+
+```powershell
+$ComposeArgs = @('--context', 'desktop-linux', 'compose', '-p', $Project,
+                 '-f', 'compose.app.yml', '--env-file', '.env.compose')
+docker @ComposeArgs up -d --build --wait --wait-timeout 180
+docker @ComposeArgs ps -a
+```
+
+PostgreSQL and Qdrant must pass their TCP listener and HTTP `/readyz`
+health checks, respectively. The PostgreSQL listener check establishes
+server availability. `init` separately authenticates as the configured
+libpq user, verifies the model bundle, and runs the packaged Alembic chain.
+The current head is `625afa44aa81`. The initializer checks the resulting
+revision and holds a PostgreSQL transaction advisory lock to exclude other
+instances of the same initializer targeting that database. Run manual
+Alembic commands separately from Compose initialization. PostgreSQL
+connection attempts are limited to eight with a three-second connect
+timeout and one-second pauses. Migration statements have a 30-second
+statement timeout and a five-second lock timeout.
+
+`init` checks existing Qdrant metadata before migration and creates
+`aura_document_chunks` if absent. It requires one unnamed 384-dimensional
+cosine vector and matching indexes for `workspace_id` (integer),
+`retrievable` (boolean), and `document_id` (integer). It adds missing
+indexes and checks the resulting metadata. An incompatible vector
+configuration or existing index fails initialization and remains in
+place for diagnosis. PostgreSQL and Qdrant have separate transaction
+boundaries. PostgreSQL DDL commits after Qdrant initialization succeeds,
+and completed Qdrant writes may survive a PostgreSQL rollback. Repeating
+initialization revalidates compatible state, completes missing setup, and
+preserves existing data. See the [Qdrant metadata API](https://api.qdrant.tech/api-reference/collections/get-collection)
+and [Alembic connection sharing](https://alembic.sqlalchemy.org/en/latest/cookbook.html#sharing-a-connection-across-one-or-more-programmatic-migration-commands).
+
+Compose starts the API after `init` exits successfully. The frontend
+waits for API readiness at startup so the first page load has a usable
+core API behind it. It stays running during later dependency interruptions.
+Development workspace bootstrap still occurs on its normal application
+request path. The supported stack configuration is `development`.
+
+## Liveness and readiness
+
+| Endpoint | Result |
+| --- | --- |
+| `GET /api/v1/health` | HTTP 200 and `{"status":"ok","service":"aura-api"}` while the API responds |
+| `GET /api/v1/ready` | HTTP 200 when PostgreSQL is at the packaged head, the Qdrant collection and indexes are compatible, and model assets verified at API startup. Otherwise returns HTTP 503. |
+
+Readiness returns `status`, `service`, dependency statuses for
+`postgres`, `qdrant`, `model_assets`, and `ollama`, and the boolean
+capabilities `documents_and_retrieval` and `generation`. Ollama is checked
+with `GET /api/tags` for the configured model. When it is unreachable or
+the model is absent, core readiness can still return 200 and generation
+is false. A positive generation check establishes endpoint reachability
+and model presence. Live answer quality and inference remain integration
+checks.
+
+Dependency probes run concurrently with a four-second response budget.
+Overlapping readiness requests share one batch per API worker. At the
+deadline the batch reports `timeout` and requests cancellation without
+waiting for driver cleanup. A dependency keeps its task slot until cleanup
+finishes. Subsequent batches report `timeout` for that slot and check the
+other dependencies normally. The next eligible batch starts a fresh check.
+Late values and failures do not change readiness results already returned.
+
+Each worker can have at most one operation per dependency outstanding.
+PostgreSQL uses one standalone, read-only autocommit session outside the
+application pool, plus the driver's cancellation exchange if needed.
+Qdrant uses a metadata GET. Readiness performs no migrations, index writes,
+workspace bootstrap, downloads, or inference. The API checks the model
+bundle once at process startup. Loader verification from Checkpoint 18.5
+still applies when a model is opened. See [model assets](model-assets.md).
+
+On shutdown the API cancels the shared batch, requests cancellation of
+outstanding dependency work, and waits up to four seconds for cleanup.
+Cancellations depend on the driver cooperating. An operation that has not
+finished keeps its slot while the service is running. Shutdown reports
+unfinished cleanup after its wait budget. Response timing also depends on
+event-loop scheduling.
+
+## Recover without resetting volumes
+
+- If startup fails, inspect `docker @ComposeArgs ps -a` and
+  `docker @ComposeArgs logs init postgres qdrant api`. Logs are for local
+  diagnosis. Keep Compose environment files private.
+- For a missing bundle, prepare it explicitly. For a corrupt published
+  bundle, follow the model asset guide and recover from a verified source.
+  Restart the API after the corrected bundle is available so it checks
+  the files again.
+- For PostgreSQL authentication errors, reconcile the environment with
+  the existing database credentials. Updating the environment file leaves
+  the password in an initialized volume unchanged. For a migration error
+  or an incompatible collection, inspect the existing state and resolve
+  the conflict before retrying.
+- After correcting an initialization failure, run the same Compose
+  `up` command against the same project. A compatible database and
+  collection can be initialized repeatedly. A normal shutdown is
+  `docker @ComposeArgs down`, which preserves the project volumes.
+- During a PostgreSQL or Qdrant interruption after startup, liveness stays
+  available and readiness falls to 503. Once those services recover with
+  compatible state, readiness returns to 200 on a new probe. Compose
+  health status does not automatically restart containers or rerun
+  migrations. Failed application requests still require caller retry.
+
+Comprehensive end-to-end application workflows and peak inference resource
+usage remain separate verification work.
+
+## Checkpoint 18.6 runtime verification
+
+On December 1, 2026, Docker Desktop Linux Engine 29.9.2 and Compose 5.6.1
+built the project and started it on fresh isolated PostgreSQL and Qdrant
+volumes. The initializer authenticated over TCP, migrated to
+`625afa44aa81`, and created the expected collection and indexes. The
+API and initializer ran as UID/GID `10001:10001` with the model volume
+mounted read-only. The frontend published only on host loopback.
+
+Missing and corrupt models, an incorrect PostgreSQL password, and a
+deliberate migration conflict made initialization exit with code 1. The
+asset and migration failures blocked API startup. The failed migration
+rolled back earlier DDL and preserved the conflicting test table. A second
+initializer was rejected while the advisory lock was held. A separate
+Qdrant fixture with an incompatible collection kept its vectors and
+payloads after initialization was rejected.
+
+After startup, stopping each data service separately produced readiness
+HTTP 503 while liveness stayed at HTTP 200. Restoring the service returned
+readiness to 200 without rerunning the initializer. Repeated initialization
+and an API restart preserved PostgreSQL and Qdrant test records.
+The API stopped cleanly with exit code 0. After ownership-checked cleanup,
+the before and after inventories matched for containers, networks,
+volumes, and non-dangling images.
+
+Windows Python 3.12.16 Core passed 915 tests, with 10 skipped and 11
+deselected. The live Qdrant and real-model selection passed all 11 tests
+using disposable Qdrant storage and the existing verified assets.
+
+The host Ollama server was initially stopped. After one approved start
+with its existing configuration, it listened on `127.0.0.1:11434`. Bounded
+version and model-list requests succeeded both on Windows loopback and
+through `host.docker.internal:11434` from the API container. The server
+reported `0.40.16` and listed `qwen2.5:3b`. A probe against an unavailable
+Ollama endpoint still returned core readiness HTTP 200 with generation
+disabled. Live answer generation remains a Checkpoint 18.7 verification.
+
+The fresh portable benchmark used a separate isolated PostgreSQL and Qdrant
+lifecycle and existing verified models. All 20 quality comparisons passed
+with zero policy warnings. All 180 ordered rankings matched the trusted
+baseline and 49 scores differed. Diagnostic latencies were higher during
+the concurrent Windows run with `OMP_NUM_THREADS=2`. The benchmark
+uses its own initialization path.
+
+### Readiness deadline remediation
+
+The original four-second timeout canceled the readiness coroutine in place.
+psycopg 3.3.9 could continue handling an active query cancellation before
+the coroutine returned. The same driver-path reproduction with a simulated
+1.25-second cleanup delay returned in 5.281 seconds before remediation
+and 4.016 seconds afterward. Docker's five-second HTTP timeout stayed in
+place.
+
+The corrected image built and initialized a fresh disposable Compose
+project at `625afa44aa81` with the existing model assets. While a real
+PostgreSQL statement was blocked on a table lock, eight concurrent requests
+returned HTTP 503 in 2.062–2.141 seconds. PostgreSQL showed one active
+readiness SQL session. With the disposable database paused during an
+active query, eight concurrent requests returned 503 in 3.563–4.063
+seconds. Eight requests during cleanup returned 503 in 0.266–0.375
+seconds. Two PostgreSQL transport sockets were visible during the cleanup
+phase. Liveness returned HTTP 200 in 0.047 seconds, and readiness
+returned to 200 after the database resumed and released the lock.
+
+In a separate stalled-query trial, the API shut down with exit code 0
+in 2.281 seconds while the database remained paused. The driver logged
+that a second cancellation interrupted cleanup. The disposable database
+was then resumed. Cleanup removed only owned resources and the original
+Docker inventories matched.
+
+After remediation, focused tests passed 59 with one skip, full Core passed
+916 with 10 skipped and 11 deselected, and all 11 live Qdrant and real-model
+tests passed. The earlier retrieval benchmark remains the quality evidence
+for this checkpoint. This change affects the readiness lifecycle.

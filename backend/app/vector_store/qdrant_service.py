@@ -4,11 +4,12 @@ from qdrant_client import QdrantClient, models
 
 from app.core.config import settings
 from app.embeddings.embedding_service import EmbeddingService
+from app.vector_store.collection import COLLECTION_NAME, PAYLOAD_INDEXES, VECTOR_SIZE
 
 
 class QdrantService:
-    COLLECTION_NAME = "aura_document_chunks"
-    VECTOR_SIZE = 384
+    COLLECTION_NAME = COLLECTION_NAME
+    VECTOR_SIZE = VECTOR_SIZE
 
     def __init__(
         self,
@@ -26,6 +27,8 @@ class QdrantService:
         )
 
     def ensure_collection(self) -> None:
+        if settings.managed_startup:
+            return
         if not self.client.collection_exists(self.COLLECTION_NAME):
             self.client.create_collection(
                 collection_name=self.COLLECTION_NAME,
@@ -36,23 +39,10 @@ class QdrantService:
             )
 
         # Index fields used for filtered retrieval and cleanup.
-        self.client.create_payload_index(
-            collection_name=self.COLLECTION_NAME,
-            field_name="workspace_id",
-            field_schema=models.PayloadSchemaType.INTEGER,
-        )
-
-        self.client.create_payload_index(
-            collection_name=self.COLLECTION_NAME,
-            field_name="retrievable",
-            field_schema=models.PayloadSchemaType.BOOL,
-        )
-
-        self.client.create_payload_index(
-            collection_name=self.COLLECTION_NAME,
-            field_name="document_id",
-            field_schema=models.PayloadSchemaType.INTEGER,
-        )
+        for field, schema in PAYLOAD_INDEXES.items():
+            self.client.create_payload_index(
+                collection_name=self.COLLECTION_NAME, field_name=field, field_schema=schema,
+            )
 
     def upsert_chunks(
         self,
