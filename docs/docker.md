@@ -311,7 +311,7 @@ The first measured grounded answer took 9.125 seconds end to end, the resident r
 | 18.7 Full-stack verification | PASS WITH LIMITATIONS | Real browser, retrieval, generation, citations and persisted workflow evidence. Product and measurement limitations above remain. [Integration evidence](checkpoint-18.7.md) |
 | 18.8 Docker documentation and final verification | PASS WITH LIMITATIONS | The owner accepted the guide and its verification against the checkout, archived evidence, and synthetic Compose configuration. Fresh runtime and backup restoration were outside this pass. Milestone closure requires publication and applicable hosted CI. |
 
-The latest hosted Core CI passed **924 Core tests** (2 skipped, 11 deselected), **10 integration tests** (1 skipped, 926 deselected), and the frontend production build. [Checkpoint 18.7 hosted Core CI](https://github.com/AbinandBArjun/AURA/actions/runs/46623181466)
+Checkpoint 18.7 hosted Core CI passed **924 Core tests** (2 skipped, 11 deselected), **10 integration tests** (1 skipped, 926 deselected), and the frontend production build. See the [Milestone 19 hosted evidence](deployment-readiness.md#hosted-and-archived-evidence) for the later baseline. [Checkpoint 18.7 hosted Core CI](https://github.com/AbinandBArjun/AURA/actions/runs/46623181466)
 
 Retained Checkpoint 18.6 hosted portable quality evidence passed all **20** blocking comparisons with zero metric deltas, failures or warnings. All **180** ranking orders were unchanged and **144** cases had score-only differences. [Checkpoint 18.6 hosted portable quality](https://github.com/AbinandBArjun/AURA/actions/runs/46615494679)
 

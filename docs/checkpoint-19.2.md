@@ -1,6 +1,6 @@
 # Checkpoint 19.2 clean installation verification
 
-**Corrected candidate verdict: PASS WITH LIMITATIONS, pending owner acceptance.** See [D01 remediation](#d01-remediation) for the corrected execution and regression results.
+**Corrected verdict: PASS WITH LIMITATIONS.** The owner accepted the corrected execution, and the checkpoint closed after publication and hosted verification. See [D01 remediation](#d01-remediation) for the corrected execution and regression results.
 
 **Original published-SHA verdict: FAIL.** The published procedure installed and started AURA from a fresh GitHub checkout. The browser encountered a first-use HTTP 500 on an empty database, which blocked clean-install acceptance. Subsequent upload, search, cited generation, and restart persistence succeeded. Production remediation required separate approval.
 
@@ -102,4 +102,4 @@ Chrome uploaded and indexed the same synthetic PDF, retrieved the expected passa
 - Free disk was 18.24 GiB initially, 17.74 GiB at the lowest remediation sample, and 17.81 GiB after cleanup. The 10 GiB guard held. Twelve sample rounds observed independent memory maxima of 926.7 MiB API, 17 MiB frontend, 47.07 MiB PostgreSQL and 92.15 MiB Qdrant. These observations include a shared workstation under concurrent verification and establish no capacity threshold or general generation performance.
 - Ownership-checked cleanup restored the exact 20-entry Docker inventory. The separate regression PostgreSQL and Qdrant containers, candidate project and image tags, and private temporary configuration and copied fixture were removed. Shared build cache was intentionally retained. Ollama kept its existing loopback listener and model digest. The original host bundle passed checksum verification afterward. Original failure evidence and all 22 archived 18.7 files remain available.
 
-The candidate resolves the observed bootstrap blocker under the supported PostgreSQL configuration. Publication and hosted verification are pending. A fully cold machine installation and backup restoration remain outside this checkpoint. The fixture dialogue does not establish general answer accuracy.
+The correction resolves the observed bootstrap blocker under the supported PostgreSQL configuration. It was published as `080ef1b1d66735fa407ecd82a79f45113d6c288c` and passed applicable hosted CI. A fully cold machine installation and backup restoration were outside this checkpoint. The fixture dialogue does not establish general answer accuracy. [Milestone 19 acceptance matrix](deployment-readiness.md#final-acceptance-matrix)

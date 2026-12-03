@@ -232,5 +232,7 @@ The installed Ollama client reported `0.40.16`. The `qwen2.5:3b` manifest
 and five referenced blobs were present and matched the recorded sizes,
 totaling 1,929,912,432 bytes. Both host loopback requests were refused, and
 both container requests to `host.docker.internal:11434` reported an
-unreachable network. Live Ollama connectivity remains open. Peak inference
-memory and full-stack readiness also remain unmeasured.
+unreachable network. Live Ollama connectivity, peak inference memory and
+full-stack readiness were outside the verified results of this 18.5 run.
+Later checkpoints verified live generation and recorded bounded resource
+samples. [Milestone 19 acceptance evidence](deployment-readiness.md#final-acceptance-matrix)
