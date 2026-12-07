@@ -1,3 +1,4 @@
+from qdrant_client.http.exceptions import ApiException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -60,7 +61,5 @@ class DocumentIndexer:
 
             return indexed_count
 
-        except Exception as exc:
-            raise DocumentIndexingError(
-                f"Failed to index document {document_id}: {exc}"
-            ) from exc
+        except ApiException as exc:
+            raise DocumentIndexingError("Vector store request failed.") from exc

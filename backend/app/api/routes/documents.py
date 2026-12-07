@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -10,7 +11,11 @@ from app.retrieval.bm25_index_cache import bm25_index_cache
 from app.chunking.section_classifier import SectionClassifier
 from app.chunking.text_chunker import TextChunker
 from app.models import Document, DocumentPage, DocumentChunk, Workspace
-from app.schemas.document import DocumentResponse
+from app.schemas.document import (
+    DOCUMENT_INDEXING_FAILURE,
+    PDF_EXTRACTION_FAILURE,
+    DocumentResponse,
+)
 from app.services.document_indexer import (
     DocumentIndexer,
     DocumentIndexingError,
@@ -27,6 +32,7 @@ from app.services.pdf_extractor import (
     PDFExtractionError,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 
@@ -261,16 +267,16 @@ def process_document(
             )
 
             document.status = "index_failed"
-            document.extraction_error = str(exc)
+            document.extraction_error = DOCUMENT_INDEXING_FAILURE
             db.commit()
 
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Document extraction succeeded, "
-                    f"but vector indexing failed: {exc}"
-                ),
+            logger.warning(
+                "Document processing failed document_id=%s stage=indexing exception=%s",
+                document_id, type(exc.__cause__ or exc).__name__,
             )
+            if not isinstance(exc, DocumentIndexingError):
+                raise
+            raise HTTPException(status_code=503, detail=DOCUMENT_INDEXING_FAILURE) from exc
 
         return {
             "document_id": document.id,
@@ -296,13 +302,14 @@ def process_document(
         )
 
         document.status = "failed"
-        document.extraction_error = str(exc)
+        document.extraction_error = PDF_EXTRACTION_FAILURE
         db.commit()
 
-        raise HTTPException(
-            status_code=422,
-            detail=f"PDF extraction failed: {exc}",
+        logger.warning(
+            "Document processing failed document_id=%s stage=extraction exception=%s",
+            document_id, type(exc.__cause__ or exc).__name__,
         )
+        raise HTTPException(status_code=422, detail=PDF_EXTRACTION_FAILURE) from exc
 
     except HTTPException:
         raise

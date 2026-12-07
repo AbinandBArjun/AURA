@@ -293,9 +293,9 @@ The first measured grounded answer took 9.125 seconds end to end, the resident r
 - The API and init run as UID/GID `10001:10001`, and the frontend as `101:101`. The stack uses no privileged containers, host networking or Docker socket mounts.
 - No public document deletion endpoint or completed-report retrieval, archival or export exists. Research, Reports and Analytics are frontend placeholders. Dashboard metrics are partial.
 - **F01** was remediated in Checkpoint 18.2. The Linux CPU dependency lock is validated before atomic publication.
-- **S01** dependency drift is addressed for the Linux backend image. Windows development and existing CI still use range-based dependency installation.
-- **S02** remains open for Core CI's ephemeral Qdrant port publication without explicit loopback binding. The application Compose Qdrant has no published port.
-- **S03** npm/esbuild lifecycle-script policy is deferred to the Milestone 20 security audit.
+- **S01** is partially remediated. The Linux backend image uses its hash lock. The Core CI backend jobs constrain five verified package versions and still resolve other dependencies from ranges. [Checkpoint 20.3](checkpoint-20.3.md#s01--dependency-drift)
+- **S02** is pending hosted verification. The Core CI integration job publishes its ephemeral Qdrant port on loopback. The application Compose Qdrant has no published port. [Checkpoint 20.3](checkpoint-20.3.md#s02--hosted-ci-qdrant-binding)
+- **S03** is addressed in the supported frontend install commands. CI, Docker and the documented local install use `npm ci --ignore-scripts`. [Checkpoint 20.3](checkpoint-20.3.md#s03--npm-lifecycle-policy)
 - **I01** NGINX normalized URI routing remains informational in the local-first scope. Revisit it before adopting a public authorization boundary.
 
 ## Milestone 18 acceptance matrix

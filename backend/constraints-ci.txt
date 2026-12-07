@@ -1,0 +1,7 @@
+# Align verified API and research dependencies across Core CI and the Linux image.
+# The full CPU image lock and the portable quality environment are separate.
+fastapi==0.165.0
+httpx==0.28.1
+langgraph==1.2.24
+pydantic-settings==2.16.3
+uvicorn==0.54.0

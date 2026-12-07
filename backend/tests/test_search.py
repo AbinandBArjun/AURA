@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.models import Document
-from app.services.search_service import SearchService
+from app.services.search_service import EmptySearchQueryError, SearchService, WorkspaceNotFoundError
 
 
 def test_search_service_returns_document_metadata(
@@ -130,6 +130,26 @@ def test_search_api_rejects_invalid_request(client):
     )
 
     assert response.status_code == 422
+
+
+def test_search_api_unexpected_value_error_is_generic_500(client, current_workspace):
+    with patch("app.api.routes.search.SearchService") as service:
+        service.return_value.search.side_effect = ValueError("synthetic-search-internal-marker")
+        response = client.post("/api/v1/search", json={"query": "Synthetic request."})
+    assert response.status_code == 500, response.text
+    assert response.text == "Internal Server Error"
+
+
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [(WorkspaceNotFoundError, "Workspace not found."), (EmptySearchQueryError, "Search query cannot be empty.")],
+)
+def test_search_api_expected_domain_errors_keep_safe_404(client, current_workspace, error, detail):
+    with patch("app.api.routes.search.SearchService") as service:
+        service.return_value.search.side_effect = error("synthetic-detail")
+        response = client.post("/api/v1/search", json={"query": "Synthetic request."})
+    assert response.status_code == 404
+    assert response.json() == {"detail": detail}
 
 
 def test_search_service_returns_bm25_results_without_dense_matches(

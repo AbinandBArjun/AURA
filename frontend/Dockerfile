@@ -3,7 +3,7 @@ FROM node:24.22.3-bookworm-slim@sha256:e0e989b967dacc279681ed81774b2ce9eeebbb0ef
 ARG TARGETPLATFORM
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN test "$TARGETPLATFORM" = linux/amd64 && npm ci --include=dev --no-audit --no-fund
+RUN test "$TARGETPLATFORM" = linux/amd64 && npm ci --include=dev --ignore-scripts --no-audit --no-fund
 
 COPY index.html tsconfig.json vite.config.ts ./
 COPY src/ ./src/

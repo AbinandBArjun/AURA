@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import pymupdf
 import pytest
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from sqlalchemy import select, func
 
@@ -40,6 +41,77 @@ def create_test_pdf(path):
 
     pdf.save(path)
     pdf.close()
+
+
+@pytest.mark.parametrize(
+    ("fault", "status_code", "state", "public_error"),
+    [
+        ("pdf", 422, "failed", "PDF extraction failed."),
+        ("vector", 503, "index_failed", "Document extraction succeeded, but vector indexing failed."),
+        ("internal", 500, "index_failed", "Document extraction succeeded, but vector indexing failed."),
+    ],
+)
+def test_processing_errors_redact_responses_storage_and_warnings(
+    client, db_session, current_workspace, tmp_path, monkeypatch, vector_store,
+    caplog, fault, status_code, state, public_error,
+):
+    marker = "synthetic-document-dependency-marker"
+    monkeypatch.setattr(documents_route, "UPLOAD_DIR", tmp_path)
+    path = tmp_path / "synthetic.pdf"
+    create_test_pdf(path)
+    document = Document(
+        workspace_id=current_workspace.id, filename=path.name, storage_key=path.name,
+        content_type="application/pdf", size_bytes=path.stat().st_size,
+        checksum_sha256="synthetic-checksum", status="uploaded",
+    )
+    db_session.add(document)
+    db_session.commit()
+
+    if fault == "pdf":
+        def fail_pdf(*args, **kwargs):
+            raise pymupdf.FileDataError(marker)
+        monkeypatch.setattr(pymupdf, "open", fail_pdf)
+    elif fault == "vector":
+        vector_store.upsert_chunks.side_effect = ResponseHandlingException(RuntimeError(marker))
+    else:
+        vector_store.upsert_chunks.side_effect = ValueError(marker)
+
+    response = client.post(f"/api/v1/documents/{document.id}/process")
+    db_session.refresh(document)
+    listing = client.get("/api/v1/documents")
+    assert listing.status_code == 200
+    assert marker not in response.text and marker not in (document.extraction_error or ""), (
+        response.status_code, response.text, document.extraction_error,
+    )
+    assert response.status_code == status_code
+    expected = "Internal Server Error" if status_code == 500 else public_error
+    assert (response.text if status_code == 500 else response.json()["detail"]) == expected
+    assert document.status == state
+    assert document.extraction_error == listing.json()[0]["extraction_error"] == public_error
+    assert "exception=" in caplog.text
+    assert marker not in caplog.text and "Research findings" not in caplog.text
+
+
+def test_document_listing_redacts_historical_errors_without_rewriting_records(
+    client, db_session, current_workspace,
+):
+    marker = "synthetic-retained-error-marker"
+    document = Document(
+        workspace_id=current_workspace.id, filename="synthetic.pdf", storage_key="synthetic.pdf",
+        content_type="application/pdf", size_bytes=100, checksum_sha256="synthetic-checksum",
+        status="index_failed", extraction_error=marker,
+    )
+    db_session.add(document)
+    db_session.commit()
+
+    response = client.get("/api/v1/documents")
+    assert response.status_code == 200
+    assert marker not in response.text
+    assert response.json()[0]["extraction_error"] == (
+        "Document extraction succeeded, but vector indexing failed."
+    )
+    db_session.refresh(document)
+    assert document.extraction_error == marker
 
 
 def test_document_processing_and_reprocessing(

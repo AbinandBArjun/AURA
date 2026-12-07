@@ -1,9 +1,11 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ResearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     workspace_id: int = Field(gt=0)
     question: str = Field(min_length=1, max_length=2000)
 

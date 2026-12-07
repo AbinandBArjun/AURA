@@ -58,10 +58,5 @@ def extract_pdf_text(file_path: str | Path) -> dict:
                 "pages": pages,
             }
 
-    except PDFExtractionError:
-        raise
-
-    except Exception as exc:
-        raise PDFExtractionError(
-            f"Could not extract PDF text: {exc}"
-        ) from exc
+    except (pymupdf.FileDataError, pymupdf.FileNotFoundError, OSError) as exc:
+        raise PDFExtractionError("Could not extract PDF text.") from exc

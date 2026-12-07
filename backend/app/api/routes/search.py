@@ -5,7 +5,7 @@ from app.api.dependencies import get_current_workspace
 from app.db.session import get_db
 from app.models import Workspace
 from app.schemas.search import SearchRequest, SearchResponse
-from app.services.search_service import SearchService
+from app.services.search_service import EmptySearchQueryError, SearchService, WorkspaceNotFoundError
 
 router = APIRouter(prefix="/search", tags=["Search"])
 
@@ -32,8 +32,8 @@ def semantic_search(
             result_count=len(results),
         )
 
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=404,
-            detail=str(exc),
-        )
+    except WorkspaceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Workspace not found.") from exc
+
+    except EmptySearchQueryError as exc:
+        raise HTTPException(status_code=404, detail="Search query cannot be empty.") from exc

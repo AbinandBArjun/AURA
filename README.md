@@ -144,7 +144,7 @@ At published revision [`297b2e5`](https://github.com/AbinandBArjun/AURA/commit/2
 | --- | --- |
 | Backend core | Python 3.12 compilation and tests that use SQLite or test doubles for external services. Includes benchmark replay and both regression checkers. |
 | Backend integration | Six cases use a live digest-pinned Qdrant 1.20.0 instance with fake embeddings and isolated test collections. Four use the real MiniLM model offline. |
-| Frontend production build | Node.js 24, `npm ci`, TypeScript compilation, and Vite build. |
+| Frontend production build | Node.js 24, `npm ci --ignore-scripts`, TypeScript compilation, and Vite build. |
 
 [Core CI](.github/workflows/ci.yml) runs on Ubuntu 24.04 for pull requests to `main`, pushes to `main`, and manual runs. Jobs cancel superseded runs and use timeouts, SHA-pinned actions, read-only repository permissions, and checkout without persisted credentials. Dependency files key the pip and npm caches.
 
@@ -242,7 +242,7 @@ From the repository root in a new terminal:
 
 ```bash
 cd frontend
-npm ci
+npm ci --ignore-scripts
 npm run dev -- --host localhost
 ```
 
@@ -272,7 +272,7 @@ python -m pytest -q --strict-markers -m "live_qdrant or real_embedding_model"
 python -m pytest -q --strict-markers
 ```
 
-In PowerShell, set `AURA_TEST_EMBEDDING_MODEL` to a new local directory, run `curl.exe` for the readiness check, and set the environment flags before running each Python command. From `frontend`, run `npm ci` and `npm run build` for the production build used by CI.
+In PowerShell, set `AURA_TEST_EMBEDDING_MODEL` to a new local directory, run `curl.exe` for the readiness check, and set the environment flags before running each Python command. From `frontend`, run `npm ci --ignore-scripts` and `npm run build` for the production build used by CI.
 
 Use a separate shell with the historical benchmark's PostgreSQL and Qdrant configuration for live evaluation. The original workspace, labelled chunks, vectors, and embedding and reranking model assets are required. Retrieval evaluation runs without Ollama. A freshly migrated database does not contain that corpus.
 

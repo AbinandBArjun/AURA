@@ -12,6 +12,10 @@ class WorkspaceNotFoundError(ValueError):
     """Raised when the workspace selected for retrieval no longer exists."""
 
 
+class EmptySearchQueryError(ValueError):
+    """Raised when the query contains no searchable text."""
+
+
 class SearchService:
     CANDIDATE_LIMIT = 20
     VALID_MODES = {"dense", "hybrid", "hybrid_rerank"}
@@ -38,7 +42,7 @@ class SearchService:
         candidate_pool_size: int | None = None,
     ) -> list[dict]:
         if not query or not query.strip():
-            raise ValueError("Search query cannot be empty.")
+            raise EmptySearchQueryError("Search query cannot be empty.")
 
         if limit <= 0:
             raise ValueError("Search limit must be positive.")

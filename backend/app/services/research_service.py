@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -6,6 +7,17 @@ from app.llm.diagnostics import generation_stage
 from app.models.research_run import ResearchRun
 from app.models.workspace import Workspace
 from app.schemas.research import ResearchResponse
+
+
+logger = logging.getLogger(__name__)
+
+
+class EmptyResearchQuestionError(ValueError):
+    """Raised when the research question contains only whitespace."""
+
+
+class ResearchWorkspaceNotFoundError(ValueError):
+    """Raised when the scoped workspace is no longer present."""
 
 
 class ResearchExecutionError(Exception):
@@ -32,12 +44,12 @@ class ResearchService:
             raise ValueError("Invalid workspace ID.")
 
         if not isinstance(question, str) or not question.strip():
-            raise ValueError("Research question cannot be empty.")
+            raise EmptyResearchQuestionError("Research question cannot be empty.")
 
         workspace = self.db.get(Workspace, workspace_id)
 
         if workspace is None:
-            raise ValueError("Workspace not found.")
+            raise ResearchWorkspaceNotFoundError("Workspace not found.")
 
         research_run = ResearchRun(
             workspace_id=workspace_id,
@@ -123,6 +135,10 @@ class ResearchService:
         except Exception as exc:
             self.db.rollback()
 
+            logger.warning(
+                "Research execution failed workspace_id=%s exception=%s",
+                workspace_id, type(exc).__name__,
+            )
             failed_run = self.db.get(
                 ResearchRun,
                 research_run.id,
