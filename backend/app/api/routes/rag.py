@@ -3,8 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.api.dependencies import get_current_workspace
 from app.models import Workspace
 from app.schemas.rag import RAGRequest, RAGResponse
-from app.services.rag_service import RAGService, RAGError
-from app.services.search_service import SearchService
+from app.services.rag_service import EmptyQuestionError, RAGError, RAGService
+from app.services.search_service import SearchService, WorkspaceNotFoundError
 
 
 router = APIRouter(prefix="/rag", tags=["RAG"])
@@ -28,14 +28,14 @@ def generate_answer(
 
         return result
 
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=404,
-            detail=str(exc),
-        )
+    except EmptyQuestionError as exc:
+        raise HTTPException(status_code=404, detail="Question cannot be empty.") from exc
+
+    except WorkspaceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Workspace not found.") from exc
 
     except RAGError as exc:
         raise HTTPException(
             status_code=503,
-            detail=str(exc),
-        )
+            detail=exc.public_detail,
+        ) from exc

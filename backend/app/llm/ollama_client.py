@@ -1,6 +1,9 @@
+from time import monotonic
+
 import httpx
 
 from app.core.config import settings
+from app.llm.diagnostics import log_generation_failure
 
 
 class OllamaError(Exception):
@@ -47,6 +50,7 @@ class OllamaClient:
         if system_prompt:
             payload["system"] = system_prompt
 
+        started = monotonic()
         try:
             with httpx.Client(timeout=self.timeout) as client:
                 response = client.post(
@@ -56,32 +60,56 @@ class OllamaClient:
 
                 response.raise_for_status()
 
-            data = response.json()
-            generated_text = data.get("response", "")
-
-            if not generated_text.strip():
-                raise OllamaError(
-                    "Ollama returned an empty response."
-                )
-
-            return generated_text.strip()
-
         except httpx.TimeoutException as exc:
-            raise OllamaError(
-                "Ollama request timed out."
-            ) from exc
+            log_generation_failure("timeout", model=self.model, started=started, exc=exc)
+            raise OllamaError("Ollama request timed out.") from exc
 
         except httpx.HTTPStatusError as exc:
-            raise OllamaError(
-                f"Ollama returned HTTP {exc.response.status_code}."
-            ) from exc
+            status = exc.response.status_code
+            log_generation_failure(
+                "upstream_http", model=self.model, started=started, exc=exc, status=status
+            )
+            raise OllamaError(f"Ollama returned HTTP {status}.") from exc
+
+        except httpx.DecodingError as exc:
+            log_generation_failure(
+                "response_decoding", model=self.model, started=started, exc=exc
+            )
+            raise OllamaError("Ollama returned an invalid response.") from exc
 
         except httpx.RequestError as exc:
-            raise OllamaError(
-                f"Could not connect to Ollama: {exc}"
-            ) from exc
+            category = "connection" if isinstance(exc, httpx.ConnectError) else "transport"
+            log_generation_failure(category, model=self.model, started=started, exc=exc)
+            raise OllamaError("Could not connect to Ollama.") from exc
 
-        except ValueError as exc:
-            raise OllamaError(
-                "Ollama returned an invalid response."
-            ) from exc
+        except Exception as exc:
+            log_generation_failure(
+                "internal_error", model=self.model, started=started, exc=exc
+            )
+            raise
+
+        try:
+            data = response.json()
+        except (ValueError, RecursionError) as exc:
+            log_generation_failure(
+                "json_decoding", model=self.model, started=started, exc=exc,
+                status=response.status_code,
+            )
+            raise OllamaError("Ollama returned an invalid response.") from exc
+
+        generated_text = data.get("response") if isinstance(data, dict) else None
+        if not isinstance(generated_text, str):
+            log_generation_failure(
+                "invalid_structure", model=self.model, started=started,
+                status=response.status_code,
+            )
+            raise OllamaError("Ollama returned an invalid response.")
+
+        generated_text = generated_text.strip()
+        if not generated_text:
+            log_generation_failure(
+                "empty_output", model=self.model, started=started,
+                status=response.status_code,
+            )
+            raise OllamaError("Ollama returned an empty response.")
+        return generated_text

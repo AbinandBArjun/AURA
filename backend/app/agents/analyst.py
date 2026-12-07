@@ -11,6 +11,7 @@ from pydantic import (
 
 from app.agents.state import ResearchState
 from app.llm import OllamaClient
+from app.llm.diagnostics import generation_stage
 
 
 class AnalystError(Exception):
@@ -90,6 +91,7 @@ class AnalystNode:
     def __init__(self, llm: OllamaClient | None = None):
         self.llm = llm if llm is not None else OllamaClient()
 
+    @generation_stage("research_analysis")
     def __call__(self, state: ResearchState) -> dict:
         question = state.get("question", "")
         evidence = state.get("evidence", [])

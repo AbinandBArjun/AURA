@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.llm import OllamaClient, OllamaError
+from app.llm.diagnostics import generation_stage
 
 
 class VerificationStatus(str, Enum):
@@ -87,6 +88,7 @@ Rules:
     def __init__(self, ollama_client: OllamaClient | None = None):
         self.ollama_client = ollama_client or OllamaClient()
 
+    @generation_stage("semantic_verification")
     def verify_claim(
         self,
         claim_id: str,

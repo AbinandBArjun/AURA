@@ -15,7 +15,8 @@ from app.services.conversation_service import (
     ConversationNotFoundError,
     ConversationService,
 )
-from app.services.rag_service import RAGError
+from app.services.rag_service import EmptyQuestionError, RAGError
+from app.services.search_service import WorkspaceNotFoundError
 
 
 router = APIRouter(
@@ -78,8 +79,8 @@ def get_conversation(
     except ConversationNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        )
+            detail="Conversation not found.",
+        ) from exc
 
 
 @router.post(
@@ -108,17 +109,17 @@ def send_message(
     except ConversationNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        )
+            detail="Conversation not found.",
+        ) from exc
 
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=str(exc),
-        )
+    except EmptyQuestionError as exc:
+        raise HTTPException(status_code=404, detail="Question cannot be empty.") from exc
+
+    except WorkspaceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Workspace not found.") from exc
 
     except RAGError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        )
+            detail=exc.public_detail,
+        ) from exc

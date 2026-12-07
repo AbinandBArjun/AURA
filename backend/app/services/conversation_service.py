@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.llm.diagnostics import generation_stage
 from app.llm.ollama_client import OllamaClient, OllamaError
 from app.models import Conversation, ConversationMessage
 from app.services.rag_service import RAGService
@@ -115,6 +116,7 @@ class ConversationService:
 
         return conversation
 
+    @generation_stage("question_resolution")
     def _resolve_question(
         self,
         history: list[ConversationMessage],
@@ -167,6 +169,7 @@ Instructions:
 
         return question
 
+    @generation_stage("conversation")
     def send_message(
         self,
         conversation_id: int,

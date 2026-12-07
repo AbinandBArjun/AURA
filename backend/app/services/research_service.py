@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
+from app.llm.diagnostics import generation_stage
 from app.models.research_run import ResearchRun
 from app.models.workspace import Workspace
 from app.schemas.research import ResearchResponse
@@ -18,6 +19,7 @@ class ResearchService:
         self.db = db
         self.graph = graph
 
+    @generation_stage("research")
     def run(
         self,
         workspace_id: int,

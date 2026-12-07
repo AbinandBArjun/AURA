@@ -1,6 +1,8 @@
 import re
+from time import monotonic
 
 from app.llm import OllamaClient, OllamaError
+from app.llm.diagnostics import generation_stage, log_generation_failure
 from app.services.claim_verifier import (
     ClaimCitationError,
     extract_claims_from_answer,
@@ -13,8 +15,21 @@ from app.services.semantic_verifier import (
 )
 
 
+class EmptyQuestionError(ValueError):
+    """Raised when a question contains no non-whitespace text."""
+
+
 class RAGError(Exception):
     """Raised when RAG answer generation or verification fails."""
+
+    public_detail = "Answer generation failed."
+
+    def __init__(self):
+        super().__init__(self.public_detail)
+
+
+class RAGVerificationError(RAGError):
+    public_detail = "Semantic claim verification failed."
 
 
 class RAGService:
@@ -81,9 +96,10 @@ Return only the answer.
             else SemanticClaimVerifier(self.ollama_client)
         )
 
+    @generation_stage("answer")
     def answer(self, workspace_id: int, question: str, limit: int = 5):
         if not question or not question.strip():
-            raise ValueError("Question cannot be empty.")
+            raise EmptyQuestionError("Question cannot be empty.")
 
         results = self.search_service.search(
             workspace_id=workspace_id,
@@ -186,7 +202,7 @@ Return only cited factual bullet points.
                 temperature=0.1,
             )
         except OllamaError as exc:
-            raise RAGError(f"Answer generation failed: {exc}") from exc
+            raise RAGError() from exc
 
         generated_answer = generated_answer.strip()
 
@@ -243,6 +259,7 @@ Return only cited factual bullet points.
 
         # Semantically verify each claim against only its cited evidence.
         verification_results = []
+        verification_started = monotonic()
 
         try:
             for claim in validated_claims:
@@ -275,9 +292,14 @@ Return only cited factual bullet points.
                 })
 
         except SemanticVerifierError as exc:
-            raise RAGError(
-                "Semantic claim verification failed."
-            ) from exc
+            if not isinstance(exc.__cause__, OllamaError):
+                with generation_stage("semantic_verification"):
+                    log_generation_failure(
+                        "verification_failure",
+                        started=verification_started,
+                        exc=exc.__cause__ or exc,
+                    )
+            raise RAGVerificationError() from exc
 
         # Only semantically supported claims may appear in the answer.
         supported_claims = [

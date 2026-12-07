@@ -1,5 +1,9 @@
 from contextlib import contextmanager
+from unittest.mock import patch
 
+import httpx
+
+from app.agents.planner import PlannerNode
 from app.api.routes.research import get_research_graph
 from app.db.session import get_db
 from app.main import app
@@ -156,6 +160,37 @@ def test_research_api_returns_503_when_graph_fails(client, test_workspace):
         )
         assert run.started_at is not None
         assert run.completed_at is not None
+
+
+def test_research_api_persists_sanitized_failure_for_malformed_generation(
+    client, test_workspace, caplog,
+):
+    class PlanningGraph:
+        invoke = staticmethod(PlannerNode())
+
+    app.dependency_overrides[get_research_graph] = PlanningGraph
+    upstream = httpx.Response(
+        200,
+        json={"response": {"text": "synthetic private upstream detail"}},
+        request=httpx.Request("POST", "http://localhost/api/generate"),
+    )
+    with patch("app.llm.ollama_client.httpx.Client") as mock_client:
+        mock_client.return_value.__enter__.return_value.post.return_value = upstream
+        response = client.post(
+            "/api/v1/research/run",
+            json={"workspace_id": test_workspace.id, "question": "Synthetic research task"},
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Research workflow execution failed."}
+    with get_api_db_session() as db:
+        run = db.query(ResearchRun).one()
+        assert run.status == "failed"
+        assert run.result_summary is None
+        assert run.completed_at is not None
+        assert run.error_message == response.json()["detail"]
+    assert "stage=research_planning category=invalid_structure" in caplog.text
+    assert "synthetic private upstream detail" not in caplog.text
 
 
 def test_research_api_rejects_invalid_request(client):

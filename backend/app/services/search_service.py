@@ -8,6 +8,10 @@ from app.retrieval.rrf_fusion import RRFFusion
 from app.vector_store.qdrant_service import QdrantService
 
 
+class WorkspaceNotFoundError(ValueError):
+    """Raised when the workspace selected for retrieval no longer exists."""
+
+
 class SearchService:
     CANDIDATE_LIMIT = 20
     VALID_MODES = {"dense", "hybrid", "hybrid_rerank"}
@@ -67,7 +71,7 @@ class SearchService:
         workspace = db.get(Workspace, workspace_id)
 
         if workspace is None:
-            raise ValueError("Workspace not found.")
+            raise WorkspaceNotFoundError("Workspace not found.")
 
         candidate_limit = (
             candidate_pool_size
