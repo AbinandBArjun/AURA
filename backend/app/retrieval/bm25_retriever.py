@@ -6,7 +6,7 @@ from rank_bm25 import BM25Okapi
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Document, DocumentChunk
+from app.models import Document, DocumentChunk, Workspace
 from app.retrieval.bm25_index_cache import (
     BM25IndexCache,
     bm25_index_cache,
@@ -28,6 +28,10 @@ class BM25Chunk:
 class BM25IndexSnapshot:
     chunks: tuple[BM25Chunk, ...]
     bm25: Any | None
+
+
+class CorpusChangedDuringBuild(Exception):
+    pass
 
 
 class BM25Retriever:
@@ -55,6 +59,7 @@ class BM25Retriever:
             )
             .where(
                 Document.workspace_id == workspace_id,
+                Document.status == "processed",
                 DocumentChunk.retrievable.is_(True),
             )
         ).all()
@@ -117,10 +122,26 @@ class BM25Retriever:
         if not query_tokens:
             return []
 
-        snapshot = self.index_cache.get_or_create(
-            workspace_id,
-            lambda: self._build_index(db, workspace_id),
-        )
+        revision_query = select(Workspace.corpus_revision).where(Workspace.id == workspace_id)
+        for _ in range(2):
+            revision = db.scalar(revision_query)
+            if revision is None:
+                return []
+
+            def build():
+                result = self._build_index(db, workspace_id)
+                if db.scalar(revision_query) != revision:
+                    raise CorpusChangedDuringBuild()
+                return result
+
+            try:
+                snapshot = self.index_cache.get_or_create(workspace_id, build, revision=revision)
+            except CorpusChangedDuringBuild:
+                continue
+            if db.scalar(revision_query) == revision:
+                break
+        else:
+            return []
 
         if snapshot.bm25 is None:
             return []

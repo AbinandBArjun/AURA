@@ -1,11 +1,17 @@
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, ForeignKey, String, Text, BigInteger
+from sqlalchemy import DateTime, ForeignKey, String, Text, BigInteger, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 
+WORKSPACE_CHECKSUM_CONSTRAINT = "uq_documents_workspace_checksum"
+
+
 class Document(Base):
     __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "checksum_sha256", name=WORKSPACE_CHECKSUM_CONSTRAINT),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     workspace_id: Mapped[int] = mapped_column(

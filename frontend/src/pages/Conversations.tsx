@@ -422,6 +422,9 @@ export default function Conversations() {
                                           ? `-${citation.page_end}`
                                           : ""}
                                       </small>
+                                      {citation.source_available === false && (
+                                        <small>Historical source unavailable</small>
+                                      )}
                                     </div>
                                   </div>
                                 ))}

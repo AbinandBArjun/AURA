@@ -154,6 +154,28 @@ def test_invalid_search_limit_is_rejected(qdrant_service):
         )
 
 
+def test_stale_cleanup_is_scoped_to_workspace_and_captured_point_ids(qdrant_service):
+    from types import SimpleNamespace
+
+    def chunk(chunk_id):
+        return SimpleNamespace(
+            id=chunk_id, document_id=90, chunk_index=0, text="Machine learning",
+            page_start=1, page_end=1, token_count=2,
+        )
+
+    qdrant_service.upsert_chunks([chunk(10)], workspace_id=1)
+    qdrant_service.upsert_chunks([chunk(20)], workspace_id=2)
+    stale = qdrant_service.stale_document_point_ids(90, 1, {30})
+    assert len(stale) == 1
+
+    qdrant_service.upsert_chunks([chunk(30)], workspace_id=1)
+    qdrant_service.remove_points(stale)
+    first = qdrant_service.search("Machine learning", workspace_id=1)
+    second = qdrant_service.search("Machine learning", workspace_id=2)
+    assert [result["chunk_id"] for result in first] == [30]
+    assert [result["chunk_id"] for result in second] == [20]
+
+
 def test_delete_stale_document_chunks(qdrant_service):
     from types import SimpleNamespace
 

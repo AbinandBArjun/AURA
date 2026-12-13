@@ -12,6 +12,7 @@ import {
 
 import {
   ApiError,
+  deleteDocument,
   getCurrentWorkspace,
   getDocuments,
   processDocument,
@@ -51,7 +52,7 @@ function StatusBadge({ status }: { status: string }) {
 
   const successful = normalized === "processed";
   const failed = ["failed", "index_failed"].includes(normalized);
-  const attention = normalized === "needs_ocr";
+  const attention = ["needs_ocr", "deleting"].includes(normalized);
   const active = ["indexing", "processing"].includes(normalized);
 
   const className = successful
@@ -70,19 +71,23 @@ function StatusBadge({ status }: { status: string }) {
       {successful && <CheckCircle2 size={12} />}
       {failed && <AlertCircle size={12} />}
       {!successful && !failed && !active && <Clock3 size={12} />}
-      {status.replace(/_/g, " ")}
+      {normalized === "deleting" ? "Cleanup pending" : status.replace(/_/g, " ")}
     </span>
   );
 }
 
 export default function Documents() {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const documentOperations = useRef(new Set<number>());
 
   const [workspace, setWorkspace] = useState<WorkspaceResponse | null>(null);
   const [documents, setDocuments] = useState<DocumentResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [processingId, setProcessingId] = useState<number | null>(null);
+  const [pendingDeletes, setPendingDeletes] = useState<Set<number>>(new Set());
+  const [deleteTarget, setDeleteTarget] = useState<DocumentResponse | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -107,6 +112,12 @@ export default function Documents() {
   useEffect(() => {
     void loadDocuments();
   }, [loadDocuments]);
+
+  useEffect(() => {
+    if (deleteTarget && !deleteDialog.current?.open) {
+      deleteDialog.current?.showModal();
+    }
+  }, [deleteTarget]);
 
   async function handleFileSelection(
     event: React.ChangeEvent<HTMLInputElement>
@@ -151,6 +162,8 @@ export default function Documents() {
   }
 
   async function handleProcess(document: DocumentResponse) {
+    if (documentOperations.current.has(document.id)) return;
+    documentOperations.current.add(document.id);
     setError("");
     setSuccess("");
     setProcessingId(document.id);
@@ -167,8 +180,38 @@ export default function Documents() {
       setError(getErrorMessage(err));
       await loadDocuments();
     } finally {
+      documentOperations.current.delete(document.id);
       setProcessingId(null);
     }
+  }
+
+  async function handleDelete(document: DocumentResponse) {
+    if (documentOperations.current.has(document.id)) return;
+    documentOperations.current.add(document.id);
+    setPendingDeletes((pending) => new Set(pending).add(document.id));
+    setError("");
+    setSuccess("");
+
+    try {
+      await deleteDocument(document.id);
+      setSuccess(`${document.filename} was removed.`);
+      await loadDocuments();
+    } catch (err) {
+      await loadDocuments();
+      setError(getErrorMessage(err));
+    } finally {
+      documentOperations.current.delete(document.id);
+      setPendingDeletes((pending) => {
+        const next = new Set(pending);
+        next.delete(document.id);
+        return next;
+      });
+    }
+  }
+
+  function closeDeleteDialog() {
+    deleteDialog.current?.close();
+    setDeleteTarget(null);
   }
 
   return (
@@ -328,7 +371,7 @@ export default function Documents() {
                     <td>
                       <StatusBadge status={document.status} />
                     </td>
-                    <td>
+                    <td className="document-actions">
                       {["uploaded", "failed", "index_failed"].includes(
                         document.status
                       ) ? (
@@ -336,7 +379,7 @@ export default function Documents() {
                           className="process-button"
                           onClick={() => void handleProcess(document)}
                           disabled={
-                            processingId !== null || uploading
+                            processingId !== null || uploading || pendingDeletes.has(document.id)
                           }
                         >
                           {processingId === document.id ? (
@@ -355,9 +398,21 @@ export default function Documents() {
                             ? "Indexed"
                             : document.status === "needs_ocr"
                               ? "OCR needed"
-                              : "In progress"}
+                              : document.status === "deleting" ? null : "In progress"}
                         </span>
                       )}
+                      <button
+                        type="button"
+                        className="process-button"
+                        aria-label={document.status === "deleting" ? `Retry deletion of ${document.filename}` : `Delete ${document.filename}`}
+                        disabled={pendingDeletes.has(document.id) || processingId === document.id}
+                        onClick={() => {
+                          if (document.status === "deleting") void handleDelete(document);
+                          else setDeleteTarget(document);
+                        }}
+                      >
+                        {pendingDeletes.has(document.id) ? "Deleting…" : document.status === "deleting" ? "Retry deletion" : "Delete"}
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -367,6 +422,33 @@ export default function Documents() {
         )}
       </div>
 
+      <dialog
+        className="document-delete-dialog"
+        ref={deleteDialog}
+        aria-labelledby="delete-document-title"
+        aria-describedby="delete-document-description"
+        onCancel={() => setDeleteTarget(null)}
+      >
+        <h2 id="delete-document-title">Delete {deleteTarget?.filename}?</h2>
+        <p id="delete-document-description">
+          This removes the active document from retrieval. Historical answers and saved citations are kept.
+        </p>
+        <div className="document-actions">
+          <button type="button" className="secondary-button" autoFocus onClick={closeDeleteDialog}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => {
+              if (deleteTarget) void handleDelete(deleteTarget);
+              closeDeleteDialog();
+            }}
+          >
+            Delete document
+          </button>
+        </div>
+      </dialog>
       <p className="documents-footnote">
         PDF files only · Maximum file size 20 MB · Documents are stored
         within the active workspace.

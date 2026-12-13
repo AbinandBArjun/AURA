@@ -27,7 +27,7 @@ def collection(*, size=384, distance=models.Distance.COSINE, indexes=PAYLOAD_IND
 
 
 def test_packaged_migration_head():
-    assert startup.migration_head(startup.Config(str(startup.ALEMBIC_INI))) == "625afa44aa81"
+    assert startup.migration_head(startup.Config(str(startup.ALEMBIC_INI))) == "ee6d2c61c058"
 
 
 @pytest.mark.parametrize("defect", ["size", "distance", "index", "lookup", "named"])
@@ -121,13 +121,13 @@ def test_initializer_orders_work_and_rolls_back_on_failure(monkeypatch, fault):
     monkeypatch.setattr(startup, "schema_heads", events.revision)
     monkeypatch.setattr(startup, "initialize_collection", events.qdrant)
     events.inspect.return_value = []
-    events.revision.return_value = ("old",) if fault == "revision" else ("625afa44aa81",)
+    events.revision.return_value = ("old",) if fault == "revision" else ("ee6d2c61c058",)
     if fault == "migration":
         events.upgrade.side_effect = RuntimeError("private diagnostic")
     if fault == "qdrant":
         events.qdrant.side_effect = RuntimeError("private diagnostic")
     if fault is None:
-        assert startup.initialize() == "625afa44aa81"
+        assert startup.initialize() == "ee6d2c61c058"
         assert tx.__exit__.call_args.args == (None, None, None)
     else:
         with pytest.raises(startup.StartupError) as exc:
@@ -237,7 +237,7 @@ def test_readiness_deadline_while_postgres_cancellation_is_outstanding(monkeypat
                 return cursor
 
         cursor = AsyncMock()
-        cursor.fetchall.return_value = [("625afa44aa81",)]
+        cursor.fetchall.return_value = [("ee6d2c61c058",)]
         stuck = SimpleNamespace(execute=AsyncMock(side_effect=stalled_query), close=AsyncMock(side_effect=closed.set))
         recovered = SimpleNamespace(execute=AsyncMock(return_value=cursor), close=AsyncMock())
         connect = AsyncMock(side_effect=[stuck, recovered])

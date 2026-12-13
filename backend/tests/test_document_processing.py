@@ -15,7 +15,7 @@ from app.api.routes import documents as documents_route
 def vector_store():
     with patch("app.services.document_indexer.QdrantService", autospec=True) as service:
         vector_store = service.return_value
-        vector_store.upsert_chunks.side_effect = lambda *, chunks, workspace_id: len(chunks)
+        vector_store.upsert_chunks.side_effect = lambda *, chunks, workspace_id, verify_owner: len(chunks)
         yield vector_store
 
 

@@ -269,7 +269,14 @@ def test_generation_sanitizes_known_failure_and_explicit_retry_succeeds(
         assert retried.status_code == 201
         saved = client.get(history).json()
         assert saved["title"] == payload["content"]
-        assert saved["messages"] == [turn["user_message"], turn["assistant_message"]]
+        expected_assistant = {
+            **turn["assistant_message"],
+            "citations": [
+                {**citation, "source_available": False}
+                for citation in turn["assistant_message"]["citations"]
+            ],
+        }
+        assert saved["messages"] == [turn["user_message"], expected_assistant]
         assert [(message["role"], message["content"]) for message in saved["messages"]] == [
             ("user", payload["content"]), ("assistant", answer),
         ]

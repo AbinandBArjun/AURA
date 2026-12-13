@@ -1,5 +1,7 @@
 from uuid import NAMESPACE_URL, uuid5
 
+from qdrant_client.http.exceptions import ApiException
+
 from qdrant_client import QdrantClient, models
 
 from app.core.config import settings
@@ -48,6 +50,8 @@ class QdrantService:
         self,
         chunks: list,
         workspace_id: int,
+        *,
+        verify_owner=None,
     ) -> int:
         if not chunks:
             return 0
@@ -86,12 +90,16 @@ class QdrantService:
             )
 
         self.ensure_collection()
+        if verify_owner is not None:
+            verify_owner()
 
-        self.client.upsert(
+        result = self.client.upsert(
             collection_name=self.COLLECTION_NAME,
             points=points,
             wait=True,
         )
+        if result.status != models.UpdateStatus.COMPLETED:
+            raise ApiException("Vector upsert did not complete.")
 
         return len(points)
 
@@ -204,3 +212,48 @@ class QdrantService:
                 break
 
             offset = next_offset
+
+    def stale_document_point_ids(
+        self, document_id: int, workspace_id: int, valid_chunk_ids: set[int],
+    ) -> list:
+        if not self.client.collection_exists(self.COLLECTION_NAME):
+            return []
+
+        scope = self._document_filter(document_id, workspace_id)
+        stale = []
+        offset = None
+        while True:
+            points, offset = self.client.scroll(
+                collection_name=self.COLLECTION_NAME,
+                scroll_filter=scope, limit=500, offset=offset,
+                with_payload=["chunk_id"], with_vectors=False,
+            )
+            stale.extend(point.id for point in points if (point.payload or {}).get("chunk_id") not in valid_chunk_ids)
+            if offset is None:
+                return stale
+
+    @staticmethod
+    def _document_filter(document_id: int, workspace_id: int) -> models.Filter:
+        return models.Filter(must=[
+            models.FieldCondition(key="workspace_id", match=models.MatchValue(value=workspace_id)),
+            models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id)),
+        ])
+
+    def confirm_document_absent(self, document_id: int, workspace_id: int) -> None:
+        if not self.client.collection_exists(self.COLLECTION_NAME):
+            return
+        result = self.client.count(
+            collection_name=self.COLLECTION_NAME,
+            count_filter=self._document_filter(document_id, workspace_id), exact=True,
+        )
+        if result.count:
+            raise ApiException("Document points remain after removal.")
+
+    def remove_points(self, point_ids: list) -> None:
+        if point_ids:
+            result = self.client.delete(
+                collection_name=self.COLLECTION_NAME,
+                points_selector=models.PointIdsList(points=point_ids), wait=True,
+            )
+            if result.status != models.UpdateStatus.COMPLETED:
+                raise ApiException("Vector removal did not complete.")

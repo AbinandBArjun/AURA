@@ -14,6 +14,7 @@ from app.schemas.conversation import (
 from app.services.conversation_service import (
     ConversationNotFoundError,
     ConversationService,
+    historical_source_availability,
 )
 from app.services.rag_service import EmptyQuestionError, RAGError
 from app.services.search_service import WorkspaceNotFoundError
@@ -74,7 +75,8 @@ def get_conversation(
     )
 
     try:
-        return service.get_conversation(conversation_id)
+        conversation = service.get_conversation(conversation_id)
+        return historical_source_availability(db, workspace.id, conversation)
 
     except ConversationNotFoundError as exc:
         raise HTTPException(

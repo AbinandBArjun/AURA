@@ -65,7 +65,7 @@ class LogicalMapping:
         score = row.get("score")
         if type(score) is not float or not isfinite(score):
             raise SeedError("Retriever returned an invalid score")
-        return {**row, "chunk_id": expected["passage_id"]}
+        return {**row, "physical_chunk_id": expected["chunk_id"], "chunk_id": expected["passage_id"]}
 
     def dense(self, points):
         seen = set()
@@ -154,12 +154,13 @@ class RerankAdapter:
 
 
 def search_service(client, embedding, reranker, mapping):
-    # Production RRF consumes chunk_id as its deduplication and tie-break key.
-    # These adapters supply logical IDs while leaving SQL document IDs intact.
+    # Ranking keeps its logical key through fusion and reranking. The shared
+    # eligibility gate reads the physical identity from the verified mapping.
     return SearchService(
         qdrant_service=DenseAdapter(client, embedding, mapping),
         bm25_retriever=SparseAdapter(mapping),
         reranker=RerankAdapter(reranker),
+        physical_chunk_id=lambda row: row.get("physical_chunk_id"),
     )
 
 

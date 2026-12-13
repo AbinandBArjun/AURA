@@ -973,6 +973,31 @@ a {
   background: #dcf3ef;
 }
 
+.document-actions {
+  white-space: nowrap;
+}
+
+.document-actions > * + * {
+  margin-inline-start: 0.5rem;
+}
+
+.document-delete-dialog {
+  max-width: min(32rem, calc(100vw - 2rem));
+  border: 1px solid currentColor;
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  color: inherit;
+  background: var(--surface);
+}
+
+.document-delete-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.document-delete-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
 .action-muted {
   color: #98a4b3;
   font-size: 10px;

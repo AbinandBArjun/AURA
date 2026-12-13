@@ -15,7 +15,7 @@ Research PDFs are easy to collect and hard to interrogate. Keyword search can mi
 
 | Implemented capability | What it provides |
 | --- | --- |
-| PDF ingestion | Upload, process, and track PDFs from the Documents page. Persist extracted pages and chunks, then index eligible passages. |
+| PDF lifecycle | Upload, process, and delete PDFs from Documents. Unavailable sources remain identified in historical conversation citations. [Lifecycle and recovery guide](docs/checkpoint-20.5.md) |
 | Knowledge search | Search the active workspace with hybrid retrieval. Inspect returned passage text, source filenames, and page ranges. |
 | Evidence-grounded answers | Generate answers from retrieved passages and verify cited claims before returning them in the answer body. |
 | Research conversations | Create, reopen, and continue workspace-scoped threads. Follow-up questions can use recent context before retrieval. |

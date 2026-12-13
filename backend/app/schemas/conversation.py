@@ -39,8 +39,16 @@ class ConversationResponse(BaseModel):
     updated_at: datetime
 
 
+class HistoricalCitation(Citation):
+    source_available: bool = False
+
+
+class ConversationHistoryMessageResponse(ConversationMessageResponse):
+    citations: list[HistoricalCitation] = Field(default_factory=list)
+
+
 class ConversationDetailResponse(ConversationResponse):
-    messages: list[ConversationMessageResponse] = Field(
+    messages: list[ConversationHistoryMessageResponse] = Field(
         default_factory=list
     )
 

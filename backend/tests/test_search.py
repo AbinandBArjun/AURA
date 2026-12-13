@@ -4,8 +4,19 @@ from unittest.mock import MagicMock, patch
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models import Document
+from app.models import Document, DocumentChunk
 from app.services.search_service import EmptySearchQueryError, SearchService, WorkspaceNotFoundError
+
+
+def persist_result_chunks(db, document, results):
+    for index, result in enumerate(results):
+        db.add(DocumentChunk(
+            id=result["chunk_id"], document_id=document.id, chunk_index=index,
+            text=result["text"], token_count=5, page_start=result["page_start"],
+            page_end=result["page_end"], section=result.get("section", "body"),
+            retrievable=True,
+        ))
+    db.commit()
 
 
 def test_search_service_returns_document_metadata(
@@ -37,6 +48,7 @@ def test_search_service_returns_document_metadata(
         }
     ]
 
+    persist_result_chunks(db_session, document, mock_results)
     mock_reranker = MagicMock()
     mock_reranker.rerank.side_effect = lambda query, results, limit: [
         {
@@ -187,6 +199,7 @@ def test_search_service_returns_bm25_results_without_dense_matches(
         }
     ]
 
+    persist_result_chunks(db_session, document, bm25.search.return_value)
     reranker = MagicMock()
     reranker.rerank.side_effect = lambda query, results, limit: [
         {
@@ -264,6 +277,8 @@ def test_search_service_uses_reranked_order(
 
     reranker = MagicMock()
 
+    persist_result_chunks(db_session, document, qdrant.search.return_value + bm25.search.return_value)
+
     def mock_rerank(query, results, limit):
         ranked = sorted(
             results,
@@ -337,6 +352,7 @@ def test_search_service_defaults_to_hybrid_without_reranking(
 
     rrf = MagicMock()
     rrf.fuse.return_value = [dense_result]
+    persist_result_chunks(db_session, document, [dense_result])
 
     reranker = MagicMock()
 

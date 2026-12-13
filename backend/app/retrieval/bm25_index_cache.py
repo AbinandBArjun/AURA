@@ -11,23 +11,26 @@ class BM25IndexCache:
             raise ValueError("Cache capacity must be positive.")
 
         self.max_entries = max_entries
-        self._entries: OrderedDict[int, Any] = OrderedDict()
+        self._entries: OrderedDict[tuple[int, int | None], Any] = OrderedDict()
         self._lock = RLock()
 
     def get_or_create(
         self,
         workspace_id: int,
         factory: Callable[[], Any],
+        *,
+        revision: int | None = None,
     ) -> Any:
+        key = (workspace_id, revision)
         with self._lock:
-            if workspace_id in self._entries:
-                self._entries.move_to_end(workspace_id)
-                return self._entries[workspace_id]
+            if key in self._entries:
+                self._entries.move_to_end(key)
+                return self._entries[key]
 
             entry = factory()
 
-            self._entries[workspace_id] = entry
-            self._entries.move_to_end(workspace_id)
+            self._entries[key] = entry
+            self._entries.move_to_end(key)
 
             while len(self._entries) > self.max_entries:
                 self._entries.popitem(last=False)
@@ -36,7 +39,9 @@ class BM25IndexCache:
 
     def invalidate(self, workspace_id: int) -> None:
         with self._lock:
-            self._entries.pop(workspace_id, None)
+            for key in tuple(self._entries):
+                if key[0] == workspace_id:
+                    self._entries.pop(key)
 
     def clear(self) -> None:
         with self._lock:

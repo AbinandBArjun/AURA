@@ -1,8 +1,4 @@
 from qdrant_client.http.exceptions import ApiException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.models import DocumentChunk
 from app.vector_store.qdrant_service import QdrantService
 
 
@@ -17,24 +13,19 @@ class DocumentIndexer:
 
     def index_document(
         self,
-        db: Session,
+        chunks: list,
         document_id: int,
         workspace_id: int,
+        verify_owner,
     ) -> int:
-        # Load all chunks, including excluded sections, so stale
-        # vectors can be removed during re-indexing.
-        chunks = db.scalars(
-            select(DocumentChunk)
-            .where(DocumentChunk.document_id == document_id)
-            .order_by(DocumentChunk.chunk_index)
-        ).all()
-
-        # Only eligible chunks should enter semantic retrieval.
         retrievable_chunks = [
             chunk for chunk in chunks if chunk.retrievable
         ]
 
         try:
+            stale = self.qdrant_service.stale_document_point_ids(
+                document_id, workspace_id, {chunk.id for chunk in retrievable_chunks},
+            )
             indexed_count = 0
 
             # Skip upsert when no chunks are eligible.
@@ -42,6 +33,7 @@ class DocumentIndexer:
                 indexed_count = self.qdrant_service.upsert_chunks(
                     chunks=retrievable_chunks,
                     workspace_id=workspace_id,
+                    verify_owner=verify_owner,
                 )
 
             # Validate the indexing result.
@@ -51,13 +43,9 @@ class DocumentIndexer:
                     f"vectors, but indexed {indexed_count}."
                 )
 
-            # Remove vectors for excluded or deleted chunks.
-            self.qdrant_service.delete_stale_document_chunks(
-                document_id=document_id,
-                valid_chunk_ids=[
-                    chunk.id for chunk in retrievable_chunks
-                ],
-            )
+            # Never rediscover points after ownership may have moved on.
+            verify_owner()
+            self.qdrant_service.remove_points(stale)
 
             return indexed_count
 

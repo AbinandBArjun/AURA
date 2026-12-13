@@ -61,6 +61,7 @@ async function apiRequest<T>(
     throw new ApiError(message, response.status);
   }
 
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -95,6 +96,10 @@ export function processDocument(
       method: "POST",
     }
   );
+}
+
+export function deleteDocument(documentId: number): Promise<void> {
+  return apiRequest<void>(`/documents/${documentId}`, { method: "DELETE" });
 }
 
 

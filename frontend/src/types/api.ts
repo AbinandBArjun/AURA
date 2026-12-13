@@ -109,7 +109,7 @@ export interface ConversationMessageResponse {
   id: number;
   role: "user" | "assistant";
   content: string;
-  citations: Citation[];
+  citations: (Citation & { source_available?: boolean })[];
   created_at: string;
 }
 

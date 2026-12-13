@@ -1,16 +1,42 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
 from sqlalchemy.orm import Session, selectinload
 
 from app.llm.diagnostics import generation_stage
 from app.llm.ollama_client import OllamaClient, OllamaError
-from app.models import Conversation, ConversationMessage
+from app.models import Conversation, ConversationMessage, Document, DocumentChunk
+from app.schemas.conversation import ConversationDetailResponse
 from app.services.rag_service import RAGService
 
 
 class ConversationNotFoundError(Exception):
     """Raised when a conversation does not belong to the active workspace."""
+
+
+def historical_source_availability(db, workspace_id, conversation):
+    response = ConversationDetailResponse.model_validate(conversation)
+    pairs = sorted({
+        (citation.document_id, citation.chunk_id)
+        for message in response.messages for citation in message.citations
+    })
+    available = set()
+    for offset in range(0, len(pairs), 200):
+        rows = db.execute(
+            select(DocumentChunk.document_id, DocumentChunk.id)
+            .join(Document, Document.id == DocumentChunk.document_id)
+            .where(
+                Document.workspace_id == workspace_id,
+                Document.status == "processed",
+                DocumentChunk.retrievable.is_(True),
+                tuple_(DocumentChunk.document_id, DocumentChunk.id).in_(pairs[offset:offset + 200]),
+            )
+        )
+        available.update(tuple(row) for row in rows)
+    for message in response.messages:
+        for citation in message.citations:
+            citation.source_available = (citation.document_id, citation.chunk_id) in available
+    return response
 
 
 class ConversationService:

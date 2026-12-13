@@ -96,9 +96,11 @@ def test_no_matching_chunks_returns_empty_list(retriever):
 
 def test_search_reuses_cached_workspace_index(retriever):
     first_db = MagicMock()
+    first_db.scalar.return_value = 0
     first_db.execute.return_value.all.return_value = []
 
     second_db = MagicMock()
+    second_db.scalar.return_value = 0
     second_db.execute.return_value.all.return_value = []
 
     first_results = retriever.search(
@@ -121,9 +123,11 @@ def test_search_reuses_cached_workspace_index(retriever):
 
 def test_search_rebuilds_index_after_workspace_invalidation(retriever):
     first_db = MagicMock()
+    first_db.scalar.return_value = 0
     first_db.execute.return_value.all.return_value = []
 
     second_db = MagicMock()
+    second_db.scalar.return_value = 0
     second_db.execute.return_value.all.return_value = []
 
     retriever.search(
@@ -142,3 +146,13 @@ def test_search_rebuilds_index_after_workspace_invalidation(retriever):
 
     first_db.execute.assert_called_once()
     second_db.execute.assert_called_once()
+
+
+def test_overlapping_revision_change_discards_older_build(retriever):
+    db = MagicMock()
+    db.scalar.side_effect = [0, 1, 1, 1, 1]
+    db.execute.return_value.all.return_value = []
+
+    assert retriever.search(db, 1, "synthetic term") == []
+    assert db.execute.call_count == 2
+    assert len(retriever.index_cache) == 1
