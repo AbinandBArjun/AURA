@@ -1,6 +1,8 @@
+import pytest
 from sqlalchemy import event, select
 
 from app.models import Conversation, ConversationMessage, Document, DocumentChunk, User, Workspace
+from app.services import conversation_service
 
 
 def test_history_reports_exact_scoped_current_sources_without_rewriting_snapshots(
@@ -76,3 +78,46 @@ def test_history_reports_exact_scoped_current_sources_without_rewriting_snapshot
     finally:
         event.remove(test_engine, "before_cursor_execute", count_queries)
     assert db_session.scalar(select(ConversationMessage)).citations == snapshot
+
+
+@pytest.mark.parametrize("operation", ["history", "list", "create", "missing", "foreign"])
+def test_sql_only_conversation_routes_do_not_construct_rag(
+    client, current_workspace, db_session, monkeypatch, operation,
+):
+    calls = []
+
+    def forbid_rag_construction():
+        calls.append("RAGService")
+        raise AssertionError("A SQL-only conversation operation constructed RAGService")
+
+    monkeypatch.setattr(conversation_service, "RAGService", forbid_rag_construction)
+    own = Conversation(workspace_id=current_workspace.id, title="Own conversation")
+    foreign = Conversation(
+        workspace=Workspace(name="Foreign", owner=User(email="sql-only@example.test")),
+        title="Foreign conversation",
+    )
+    db_session.add_all([own, foreign])
+    db_session.commit()
+    url = "/api/v1/conversations"
+
+    if operation == "history":
+        response = client.get(f"{url}/{own.id}")
+        assert response.status_code == 200
+        assert response.json()["id"] == own.id
+        assert response.json()["messages"] == []
+    elif operation == "list":
+        response = client.get(url)
+        assert response.status_code == 200
+        assert [item["id"] for item in response.json()] == [own.id]
+    elif operation == "create":
+        response = client.post(url, json={"title": "Created offline"})
+        assert response.status_code == 201
+        assert response.json()["workspace_id"] == current_workspace.id
+        assert db_session.get(Conversation, response.json()["id"]).title == "Created offline"
+    else:
+        conversation_id = foreign.id if operation == "foreign" else foreign.id + 1
+        response = client.get(f"{url}/{conversation_id}")
+        assert response.status_code == 404
+        assert response.json() == {"detail": "Conversation not found."}
+
+    assert not calls

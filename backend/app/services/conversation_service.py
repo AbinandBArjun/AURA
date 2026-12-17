@@ -52,7 +52,7 @@ class ConversationService:
     ):
         self.db = db
         self.workspace_id = workspace_id
-        self.rag_service = rag_service or RAGService()
+        self.rag_service = rag_service
         self.ollama_client = ollama_client or OllamaClient()
 
     def create_conversation(
@@ -214,6 +214,9 @@ Instructions:
             history=recent_history,
             question=content,
         )
+
+        if self.rag_service is None:
+            self.rag_service = RAGService()
 
         result = self.rag_service.answer(
             workspace_id=self.workspace_id,

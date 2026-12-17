@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.models import Conversation, ConversationMessage, User, Workspace
+from app.services import conversation_service
 from app.services.conversation_service import (
     ConversationNotFoundError,
     ConversationService,
@@ -116,7 +117,12 @@ def test_get_conversation_returns_persisted_messages(
 def test_first_message_persists_user_and_assistant_turn(
     db_session,
     test_workspace,
+    monkeypatch,
 ):
+    def forbid_default_rag():
+        pytest.fail("Default RAGService replaced the injected service")
+
+    monkeypatch.setattr(conversation_service, "RAGService", forbid_default_rag)
     rag = FakeRAGService(
         answer="RAG combines retrieval and generation.",
         evidence_count=3,
@@ -162,6 +168,59 @@ def test_first_message_persists_user_and_assistant_turn(
 
     # No history exists on the first turn, so question rewriting is skipped.
     assert ollama.calls == 0
+
+
+def test_default_rag_is_constructed_once_on_first_message(
+    db_session, test_workspace,
+):
+    rag = FakeRAGService()
+    with patch.object(conversation_service, "RAGService", return_value=rag) as factory:
+        service = ConversationService(
+            db=db_session, workspace_id=test_workspace.id, ollama_client=FakeOllamaClient(),
+        )
+        conversation = service.create_conversation()
+        with pytest.raises(ConversationNotFoundError):
+            service.send_message(conversation.id + 1, "Missing conversation")
+        factory.assert_not_called()
+
+        service.send_message(conversation.id, "First question")
+        service.send_message(conversation.id, "Follow-up question")
+        factory.assert_called_once_with()
+
+    messages = service.get_conversation(conversation.id).messages
+    assert [message.role for message in messages] == ["user", "assistant", "user", "assistant"]
+    assert len(rag.questions) == 2
+
+
+def test_rag_constructor_failure_does_not_persist_turn(
+    client, current_workspace, monkeypatch,
+):
+    def fail_construction():
+        raise OSError("private model cache path")
+
+    monkeypatch.setattr(conversation_service, "RAGService", fail_construction)
+    url = "/api/v1/conversations"
+    created = client.post(url, json={})
+    assert created.status_code == 201
+    conversation = created.json()
+    detail_url = f"{url}/{conversation['id']}"
+
+    failed = client.post(f"{detail_url}/messages", json={"content": "First question"})
+    assert failed.status_code == 500
+    assert "private model cache path" not in failed.text
+    history = client.get(detail_url)
+    assert history.status_code == 200
+    assert history.json()["title"] == conversation["title"] == "New conversation"
+    assert history.json()["updated_at"] == conversation["updated_at"]
+    assert history.json()["messages"] == []
+
+    monkeypatch.setattr(conversation_service, "RAGService", FakeRAGService)
+    retried = client.post(f"{detail_url}/messages", json={"content": "First question"})
+    assert retried.status_code == 201
+    assert "source_available" not in retried.text
+    history = client.get(detail_url).json()
+    assert history["title"] == "First question"
+    assert [entry["role"] for entry in history["messages"]] == ["user", "assistant"]
 
 
 def test_follow_up_question_uses_conversation_history(
